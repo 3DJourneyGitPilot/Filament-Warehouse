@@ -2,7 +2,7 @@
   "name": "3D Journey – Filament Tracker",
   "short_name": "3DJ Tracker",
   "description": "Filament-Bestandsverwaltung mit NFC, QR und Google Drive Sync",
-  "start_url": "/index.html",
+  "start_url": "/Filament-Warehouse/index.html",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#E8650A",
