@@ -203,6 +203,8 @@
     .install-banner svg { width: 20px; height: 20px; color: var(--or); flex-shrink: 0; }
     .install-banner-text { font-size: 12px; color: var(--or-d); line-height: 1.5; }
     .install-banner-text strong { font-weight: 600; }
+    .ai-spinner{width:20px;height:20px;border:2px solid var(--nfc-b);border-top-color:var(--nfc);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0;}
+    @keyframes spin{to{transform:rotate(360deg)}}
 
     /* EMPTY STATE */
     .empty { text-align: center; padding: 32px 16px; color: var(--txt2); font-size: 13px; }
@@ -291,7 +293,7 @@
     </div>
 
     <div id="qr-panel" style="display:none">
-      <div class="qr-vp" id="qr-vp">
+      <div class="qr-vp" id="qr-vp" style="position:relative;">
         <div class="qr-off" id="qr-off">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           Kamera starten
@@ -301,11 +303,23 @@
           <div class="qr-corner tl"></div><div class="qr-corner tr"></div>
           <div class="qr-corner bl"></div><div class="qr-corner br"></div>
         </div>
+        <!-- Foto-Button über dem Livebild -->
+        <button id="snap-btn" onclick="snapAndAnalyze()" style="display:none;position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:var(--or);color:white;border:none;border-radius:99px;padding:10px 22px;font-size:13px;font-weight:600;cursor:pointer;display:none;align-items:center;gap:7px;box-shadow:0 2px 10px rgba(0,0,0,0.3);">
+          <svg fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="3"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+          Foto & KI-Analyse
+        </button>
       </div>
-      <button class="btn-p" id="qr-btn" onclick="toggleQR()">
-        <svg fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24" width="18" height="18"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-        Kamera starten
-      </button>
+      <!-- KI Analyse Overlay -->
+      <div id="ai-overlay" style="display:none;background:var(--bg);border:0.5px solid var(--brd);border-radius:var(--rad-lg);padding:14px;margin-top:10px;">
+        <div id="ai-overlay-content"></div>
+      </div>
+      <canvas id="snap-canvas" style="display:none;"></canvas>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button class="btn-p" id="qr-btn" onclick="toggleQR()" style="flex:1;margin-top:0;">
+          <svg fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24" width="18" height="18"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          Kamera starten
+        </button>
+      </div>
       <div style="display:flex;gap:8px;margin-top:9px;">
         <input type="text" id="man-in" placeholder="ID manuell eingeben..." style="flex:1;padding:9px 12px;font-size:13px;border:0.5px solid var(--brd);border-radius:var(--rad);background:var(--bg2);color:var(--txt);">
         <button class="btn-sec" onclick="manLookup()">
@@ -408,7 +422,22 @@
     <div id="sync-result" style="margin-bottom:10px;"></div>
     <p class="slbl">Sync-Protokoll</p>
     <div class="card" id="sync-log" style="padding:10px 14px;"></div>
-    <p class="slbl">Einrichtung</p>
+    <p class="slbl">KI-Analyse (Etikett-Scan)</p>
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="font-size:13px;font-weight:600;color:var(--txt);">Anthropic API Key</div>
+        <span id="ai-status" style="font-size:11px;padding:2px 8px;border-radius:99px;background:var(--bg2);border:0.5px solid var(--brd);color:var(--txt2);">nicht gesetzt</span>
+      </div>
+      <div class="frow">
+        <label>API Key (sk-ant-...)</label>
+        <div style="display:flex;gap:8px;">
+          <input type="password" id="api-key-input" placeholder="sk-ant-api03-..." style="flex:1;padding:9px 12px;font-size:13px;border:0.5px solid var(--brd);border-radius:var(--rad);background:var(--bg2);color:var(--txt);">
+          <button class="btn-sec" onclick="saveApiKey()">Speichern</button>
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--txt2);line-height:1.6;">Der Key wird nur lokal auf deinem Gerät gespeichert. Nie an Dritte weitergegeben.</div>
+    </div>
+    <p class="slbl">Einrichtung Apps Script</p>
     <div class="step-row"><div class="step-n">1</div><div class="step-c">Tabelle öffnen → <strong>Erweiterungen → Apps Script</strong></div></div>
     <div class="step-row"><div class="step-n">2</div><div class="step-c">Script einfügen (aus Claude-Chat) → speichern</div></div>
     <div class="step-row"><div class="step-n">3</div><div class="step-c"><strong>Bereitstellen → Neue Bereitstellung</strong><br>Typ: Web-App · Zugriff: Jeder</div></div>
@@ -521,6 +550,9 @@ function switchTab(tab){
   if(tab==='sync'){
     const wu=document.getElementById('webhook-url');
     if(wu&&cfg.webhookUrl) wu.value=cfg.webhookUrl;
+    const ak=document.getElementById('api-key-input');
+    if(ak&&getApiKey()) ak.value=getApiKey();
+    updateAiStatus();
     document.getElementById('sheet-fdb').value=cfg.sheetFDB||'Filament DB';
     document.getElementById('sheet-lgr').value=cfg.sheetLgr||'Lagerbestand';
     renderLog();
@@ -632,6 +664,7 @@ async function toggleQR(){
     document.getElementById('qr-off').style.display='none';
     document.getElementById('qr-corners').style.display='block';
     document.getElementById('qr-btn').textContent='Kamera stoppen';
+    const sb=document.getElementById('snap-btn'); if(sb)sb.style.display='flex';
     qrActive=true; scanFrame();
   }catch(e){toast('Kamerazugriff verweigert');}
 }
@@ -664,6 +697,8 @@ function stopQR(){
   const off=document.getElementById('qr-off'); if(off)off.style.display='flex';
   const corners=document.getElementById('qr-corners'); if(corners)corners.style.display='none';
   const btn=document.getElementById('qr-btn'); if(btn)btn.textContent='Kamera starten';
+  const sb2=document.getElementById('snap-btn'); if(sb2)sb2.style.display='none';
+  hideAiOverlay();
 }
 
 function manLookup(){
@@ -948,6 +983,220 @@ async function syncSingle(id){
 function spoolToFDBRow(s){return[s.id,s.her,s.mat,s.bez,s.preis,s.nfc==='yes'?'Ja':'Nein',s.nfcid||'',s.tmp,s.btt,s.not||''];}
 function spoolToLgrRow(s){return[s.id,s.gew,s.gew,s.ver,s.gew-s.ver,s.ein||'',s.geo||'',parseFloat(((s.preis*(s.gew/1000))).toFixed(2))];}
 
+// ── API KEY ───────────────────────────────────────────────────
+function saveApiKey(){
+  const key=(document.getElementById('api-key-input')||{}).value||'';
+  if(!key.startsWith('sk-ant-')){toast('Ungültiger API Key – muss mit sk-ant- beginnen');return;}
+  lsSet('3dj_apikey',key);
+  updateAiStatus();
+  toast('API Key gespeichert ✓');
+}
+
+function getApiKey(){ return ls('3dj_apikey',''); }
+
+function updateAiStatus(){
+  const key=getApiKey();
+  const el=document.getElementById('ai-status');
+  if(!el)return;
+  if(key){el.textContent='✓ aktiv';el.style.background='var(--gs-l)';el.style.borderColor='var(--gs-b)';el.style.color='var(--gs)';}
+  else{el.textContent='nicht gesetzt';el.style.background='var(--bg2)';el.style.borderColor='var(--brd)';el.style.color='var(--txt2)';}
+}
+
+// ── FOTO & KI ANALYSE ─────────────────────────────────────────
+function snapAndAnalyze(){
+  const vid=document.getElementById('qr-vid');
+  if(!vid||vid.readyState<2){toast('Kamera noch nicht bereit');return;}
+  const canvas=document.getElementById('snap-canvas');
+  canvas.width=vid.videoWidth; canvas.height=vid.videoHeight;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(vid,0,0);
+
+  // Erst QR/Barcode versuchen
+  if(typeof jsQR!=='undefined'){
+    const code=jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,{inversionAttempts:'attemptBoth'});
+    if(code&&code.data){
+      const known=spools.find(x=>x.id===code.data||code.data.includes(x.id));
+      if(known){toast('QR erkannt: '+known.id);showDetail(known.id,'qr');stopQR();return;}
+      // Unbekannter Code → trotzdem als ID verwenden
+      toast('Barcode: '+code.data.slice(0,30));
+      prefillFromBarcode(code.data);
+      stopQR(); return;
+    }
+  }
+
+  // Kein Code gefunden → KI-Analyse
+  const apiKey=getApiKey();
+  if(!apiKey){
+    showAiOverlay('warn','Kein API Key gesetzt. Bitte im Sync-Tab eintragen, oder Barcode/QR auf Etikett scannen.');
+    return;
+  }
+  const base64=canvas.toDataURL('image/jpeg',0.85).split(',')[1];
+  runAiAnalysis(base64);
+}
+
+function prefillFromBarcode(code){
+  // Barcode-Code als ID vorbelegen und Formular öffnen
+  showAiOverlay('info',`Barcode erkannt: <strong>${code}</strong><br>Kein bekanntes Filament – Spule manuell anlegen?`+
+    `<div style="margin-top:10px;display:flex;gap:8px;">
+      <button class="btn-sec" onclick="prefillNewFromCode('${code}')">Neue Spule anlegen</button>
+      <button class="btn-sec" onclick="hideAiOverlay()">Abbrechen</button>
+    </div>`);
+}
+
+function prefillNewFromCode(code){
+  hideAiOverlay();
+  switchTab('bestand');
+  setTimeout(()=>{
+    switchBst('erfassen');
+    showManualForm();
+    document.getElementById('b-not').value='Barcode: '+code;
+  },80);
+}
+
+async function runAiAnalysis(base64){
+  showAiOverlay('loading','<div style="display:flex;align-items:center;gap:10px;"><div class="ai-spinner"></div><span>Etikett wird analysiert...</span></div>');
+
+  const prompt = `Du bist ein Experte für 3D-Druck-Filamente. Analysiere das Foto eines Filament-Etiketts und extrahiere alle erkennbaren Daten.
+
+Gib NUR ein JSON-Objekt zurück, kein weiterer Text:
+{
+  "hersteller": "Herstellername oder null",
+  "material": "PLA|TPU|PETG|ABS|ASA|PA|PC oder null",
+  "bezeichnung": "Produktname/Farbe oder null",
+  "farbe": "Farbname auf Deutsch oder null",
+  "gewicht_g": Zahl in Gramm oder null,
+  "preis_eur": Zahl in Euro oder null,
+  "druck_temp_min": Zahl in °C oder null,
+  "druck_temp_max": Zahl in °C oder null,
+  "bett_temp_min": Zahl in °C oder null,
+  "bett_temp_max": Zahl in °C oder null,
+  "durchmesser_mm": 1.75 oder 2.85 oder null,
+  "barcode": "EAN/Barcode-Nummer oder null",
+  "konfidenz": "hoch|mittel|niedrig"
+}`;
+
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': getApiKey(),
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 500,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } },
+            { type: 'text', text: prompt }
+          ]
+        }]
+      })
+    });
+
+    const data = await r.json();
+    if(data.error){ showAiOverlay('err','API Fehler: '+data.error.message); return; }
+
+    const txt = data.content[0].text.trim();
+    let result;
+    try {
+      const clean = txt.replace(/```json|```/g,'').trim();
+      result = JSON.parse(clean);
+    } catch(e) { showAiOverlay('err','Antwort konnte nicht verarbeitet werden: '+txt.slice(0,100)); return; }
+
+    showAiResult(result);
+
+  } catch(e) {
+    showAiOverlay('err','Netzwerkfehler: '+e.message);
+  }
+}
+
+function showAiResult(r){
+  const temp = r.druck_temp_min && r.druck_temp_max
+    ? Math.round((r.druck_temp_min+r.druck_temp_max)/2)
+    : (r.druck_temp_min || r.druck_temp_max || 0);
+  const bett = r.bett_temp_min && r.bett_temp_max
+    ? Math.round((r.bett_temp_min+r.bett_temp_max)/2)
+    : (r.bett_temp_min || r.bett_temp_max || 0);
+  const konfBadge = r.konfidenz==='hoch'
+    ? '<span style="background:var(--gs-l);color:var(--gs);border:0.5px solid var(--gs-b);border-radius:99px;padding:1px 8px;font-size:11px;">Konfidenz: hoch</span>'
+    : r.konfidenz==='mittel'
+    ? '<span style="background:var(--am-l);color:var(--am);border:0.5px solid var(--am-b);border-radius:99px;padding:1px 8px;font-size:11px;">Konfidenz: mittel</span>'
+    : '<span style="background:#fcebeb;color:#a32d2d;border:0.5px solid #f09595;border-radius:99px;padding:1px 8px;font-size:11px;">Konfidenz: niedrig</span>';
+
+  const html = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+      <div style="font-size:14px;font-weight:600;color:var(--txt);">KI-Analyse ${konfBadge}</div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;">
+      ${field('Hersteller', r.hersteller)}
+      ${field('Material',   r.material)}
+      ${field('Bezeichnung',r.bezeichnung)}
+      ${field('Farbe',      r.farbe)}
+      ${field('Gewicht',    r.gewicht_g ? r.gewicht_g+'g' : null)}
+      ${field('Preis',      r.preis_eur ? r.preis_eur.toFixed(2)+'€' : null)}
+      ${field('Düse',       temp ? temp+'°C' : null)}
+      ${field('Bett',       bett ? bett+'°C' : null)}
+      ${field('Ø',          r.durchmesser_mm ? r.durchmesser_mm+'mm' : null)}
+      ${field('EAN',        r.barcode)}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn-p" style="flex:1;margin-top:0;" onclick="applyAiResult(${JSON.stringify(r).replace(/"/g,'&quot;')})">
+        Spule anlegen
+      </button>
+      <button class="btn-sec" onclick="hideAiOverlay()">Verwerfen</button>
+    </div>`;
+  showAiOverlay('result', html);
+}
+
+function field(label, value){
+  if(!value) return '';
+  return `<div style="background:var(--bg2);border-radius:var(--rad);padding:6px 9px;"><div style="font-size:10px;color:var(--txt2);">${label}</div><div style="font-size:13px;font-weight:500;color:var(--txt);">${value}</div></div>`;
+}
+
+function applyAiResult(r){
+  hideAiOverlay();
+  switchTab('bestand');
+  setTimeout(()=>{
+    switchBst('erfassen');
+    showManualForm();
+    if(r.hersteller) document.getElementById('b-her').value=r.hersteller;
+    if(r.material)   document.getElementById('b-mat').value=r.material;
+    if(r.bezeichnung||r.farbe) document.getElementById('b-bez').value=r.bezeichnung||(r.farbe||'');
+    if(r.preis_eur)  document.getElementById('b-pr').value=r.preis_eur;
+    if(r.gewicht_g)  document.getElementById('b-gew').value=r.gewicht_g;
+    const temp = r.druck_temp_min&&r.druck_temp_max ? Math.round((r.druck_temp_min+r.druck_temp_max)/2) : (r.druck_temp_min||r.druck_temp_max||0);
+    const bett = r.bett_temp_min&&r.bett_temp_max ? Math.round((r.bett_temp_min+r.bett_temp_max)/2) : (r.bett_temp_min||r.bett_temp_max||0);
+    if(temp) document.getElementById('b-tmp').value=temp;
+    if(bett) document.getElementById('b-btt').value=bett;
+    if(r.barcode) document.getElementById('b-not').value='EAN: '+r.barcode;
+    document.getElementById('b-ein').value=new Date().toISOString().slice(0,10);
+    updateRestPrev();
+    toast('Felder aus KI-Analyse übernommen ✓');
+  },100);
+}
+
+function showAiOverlay(type, content){
+  const el=document.getElementById('ai-overlay');
+  const ct=document.getElementById('ai-overlay-content');
+  if(!el||!ct)return;
+  el.style.display='block';
+  const colors={
+    loading:'var(--nfc-l)',warn:'var(--am-l)',err:'#fcebeb',
+    info:'var(--nfc-l)',result:'var(--bg)'
+  };
+  el.style.background=colors[type]||'var(--bg)';
+  ct.innerHTML=content;
+}
+
+function hideAiOverlay(){
+  const el=document.getElementById('ai-overlay');
+  if(el)el.style.display='none';
+}
+
 // ── PWA INSTALL ───────────────────────────────────────────────
 let deferredInstall=null;
 window.addEventListener('beforeinstallprompt',e=>{
@@ -981,6 +1230,7 @@ else { nfcInfo.textContent='ⓘ Web NFC nicht verfügbar (Demo-Modus)'; }
 
 // ── INIT ──────────────────────────────────────────────────────
 updateSyncPill(cfg.webhookUrl?'ok':'none');
+updateAiStatus();
 renderRecentOp();
 switchBst('erfassen');
 </script>
