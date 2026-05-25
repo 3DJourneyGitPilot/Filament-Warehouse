@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#E8650A">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="3DJ Tracker">
+  <meta name="description" content="3D Journey Filament Tracker – NFC, QR, Google Drive Sync">
+  <title>3D Journey – Filament Tracker</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <style>
+    :root {
+      --or: #E8650A; --or-l: #FDF0E8; --or-b: #F5A96B; --or-d: #B84E08;
+      --nfc: #185FA5; --nfc-l: #E6F1FB; --nfc-b: #B5D4F4;
+      --gs: #0F6E56;  --gs-l: #E1F5EE;  --gs-b: #5DCAA5;
+      --am: #BA7517;  --am-l: #FAEEDA;  --am-b: #FAC775;
+      --bg: #ffffff; --bg2: #f5f5f5; --bg3: #eeeeee;
+      --txt: #1a1a1a; --txt2: #666666; --txt3: #999999;
+      --brd: rgba(0,0,0,0.12);
+      --rad: 10px; --rad-lg: 14px;
+      --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --mono: 'Courier New', monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1c1c1e; --bg2: #2c2c2e; --bg3: #3a3a3c;
+        --txt: #f2f2f7; --txt2: #aeaeb2; --txt3: #636366;
+        --brd: rgba(255,255,255,0.12);
+        --or-l: #2d1a0a; --nfc-l: #0a1f35; --gs-l: #071f17; --am-l: #2d1e08;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body { font-family: var(--font); background: var(--bg); color: var(--txt); overscroll-behavior: none; }
+    .app { max-width: 480px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
+
+    /* HEADER */
+    .hdr { background: var(--bg); border-bottom: 0.5px solid var(--brd); padding: 12px 16px 10px; position: sticky; top: 0; z-index: 50; }
+    .hdr-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .logo { width: 32px; height: 32px; background: var(--or); border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .logo svg { width: 18px; height: 18px; }
+    .htitle { font-size: 15px; font-weight: 600; color: var(--txt); }
+    .hsub { font-size: 11px; color: var(--txt2); }
+    .sync-pill { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 3px 10px; border-radius: 99px; border: 0.5px solid var(--brd); color: var(--txt2); cursor: pointer; }
+    .sync-pill.ok { background: var(--gs-l); border-color: var(--gs-b); color: var(--gs); }
+    .sync-pill.err { background: #fcebeb; border-color: #f09595; color: #a32d2d; }
+    .sync-pill.syncing { background: var(--nfc-l); border-color: var(--nfc-b); color: var(--nfc); }
+    .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brd); }
+    .sync-dot.ok { background: var(--gs); }
+    .sync-dot.err { background: #e24b4a; }
+    .sync-dot.pending { background: var(--am); animation: pulse 1s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    /* NAV */
+    .nav { display: flex; gap: 4px; }
+    .nb { flex: 1; padding: 6px 2px; border: 0.5px solid var(--brd); background: var(--bg); border-radius: 8px; font-size: 10px; color: var(--txt2); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: all .15s; }
+    .nb svg { width: 16px; height: 16px; }
+    .nb.active { background: var(--or-l); border-color: var(--or-b); color: var(--or); }
+
+    /* SECTIONS */
+    .sec { padding: 14px 16px; flex: 1; }
+    .slbl { font-size: 11px; font-weight: 600; color: var(--txt2); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 8px; margin-top: 16px; }
+    .slbl:first-child { margin-top: 0; }
+    .card { background: var(--bg); border: 0.5px solid var(--brd); border-radius: var(--rad-lg); padding: 12px 14px; margin-bottom: 10px; }
+
+    /* FORMS */
+    .frow { margin-bottom: 10px; }
+    .frow label { font-size: 12px; color: var(--txt2); display: block; margin-bottom: 4px; }
+    .frow input, .frow select, .frow textarea {
+      width: 100%; padding: 9px 12px; font-size: 14px; font-family: var(--font);
+      border: 0.5px solid var(--brd); border-radius: var(--rad);
+      background: var(--bg2); color: var(--txt);
+      -webkit-appearance: none; appearance: none;
+    }
+    .frow input:focus, .frow select:focus { outline: none; border-color: var(--or); box-shadow: 0 0 0 2px rgba(232,101,10,0.15); }
+    .fgrid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+
+    /* BUTTONS */
+    .btn-p { width: 100%; padding: 12px; background: var(--or); color: white; border: none; border-radius: var(--rad); font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 10px; transition: opacity .15s; }
+    .btn-p:active { opacity: .82; }
+    .btn-p.nfc { background: var(--nfc); }
+    .btn-p.gs  { background: var(--gs); }
+    .btn-p.am  { background: var(--am); }
+    .btn-sec { padding: 8px 14px; background: var(--bg2); border: 0.5px solid var(--brd); border-radius: var(--rad); font-size: 13px; color: var(--txt); cursor: pointer; display: flex; align-items: center; gap: 5px; }
+    .btn-sm  { padding: 6px 11px; background: var(--bg2); border: 0.5px solid var(--brd); border-radius: var(--rad); font-size: 12px; color: var(--txt); cursor: pointer; display: flex; align-items: center; gap: 4px; }
+    .btn-row { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
+
+    /* BADGES & TAGS */
+    .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+    .b-pla  { background: #eaf3de; color: #3b6d11; }
+    .b-tpu  { background: #faeeda; color: #854f0b; }
+    .b-petg { background: #e6f1fb; color: #185fa5; }
+    .b-abs  { background: #fbeaf0; color: #993556; }
+    .tag-nfc  { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; background: var(--nfc-l); color: var(--nfc); border: 0.5px solid var(--nfc-b); border-radius: 99px; padding: 2px 7px; }
+    .tag-qr   { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; background: #eaf3de; color: #3b6d11; border: 0.5px solid #c0dd97; border-radius: 99px; padding: 2px 7px; }
+    .tag-manu { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; background: var(--bg2); color: var(--txt2); border: 0.5px solid var(--brd); border-radius: 99px; padding: 2px 7px; }
+
+    /* SPOOL CARDS */
+    .sc { background: var(--bg); border: 0.5px solid var(--brd); border-radius: var(--rad-lg); padding: 11px 13px; margin-bottom: 9px; cursor: pointer; transition: border-color .15s; }
+    .sc:active { border-color: var(--or-b); background: var(--or-l); }
+    .sc-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+    .sc-name { font-size: 14px; font-weight: 600; color: var(--txt); }
+    .sc-id   { font-size: 11px; color: var(--txt2); margin-top: 1px; }
+    .sc-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+    .sc-stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; }
+    .sm { background: var(--bg2); border-radius: 7px; padding: 5px 8px; }
+    .sm-l { font-size: 10px; color: var(--txt3); }
+    .sm-v { font-size: 12px; font-weight: 600; color: var(--txt); }
+    .pb-w { background: var(--bg3); border-radius: 99px; height: 4px; margin-top: 8px; }
+    .pb-f { height: 4px; border-radius: 99px; background: var(--or); }
+    .pb-f.low { background: #e24b4a; }
+
+    /* DETAIL PANEL */
+    .dp { background: var(--bg); border: 0.5px solid var(--brd); border-radius: var(--rad-lg); overflow: hidden; margin-bottom: 10px; }
+    .dp-h { padding: 12px 14px; border-bottom: 0.5px solid var(--brd); display: flex; align-items: center; gap: 9px; }
+    .dp-h.or { background: var(--or-l); border-color: var(--or-b); }
+    .dp-h.am { background: var(--am-l); border-color: var(--am-b); }
+    .dp-h.nf { background: var(--nfc-l); border-color: var(--nfc-b); }
+    .dp-b { padding: 12px 14px; }
+    .dp-r { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 0.5px solid var(--brd); font-size: 13px; }
+    .dp-r:last-child { border: none; }
+    .dp-k { color: var(--txt2); }
+    .dp-v { font-weight: 500; color: var(--txt); }
+
+    /* NFC */
+    .nfc-ring { width: 120px; height: 120px; border-radius: 50%; border: 2px solid var(--nfc-b); background: var(--nfc-l); margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: all .2s; }
+    .nfc-ring.scanning { border-color: var(--nfc); animation: nfc-pulse 1.2s ease-in-out infinite; }
+    @keyframes nfc-pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.05)} }
+    .nfc-ring svg { width: 44px; height: 44px; color: var(--nfc); }
+
+    /* QR */
+    .qr-vp { background: #000; border-radius: var(--rad-lg); overflow: hidden; min-height: 200px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; position: relative; }
+    #qr-vid { width: 100%; display: none; }
+    .qr-off { display: flex; flex-direction: column; align-items: center; gap: 6px; color: #aaa; font-size: 13px; }
+    .qr-off svg { width: 32px; height: 32px; }
+    .qr-corners { position: absolute; inset: 0; pointer-events: none; display: none; }
+    .qr-corner { position: absolute; width: 28px; height: 28px; }
+    .qr-corner.tl { top:16px; left:16px; border-top: 3px solid var(--or); border-left: 3px solid var(--or); border-radius: 4px 0 0 0; }
+    .qr-corner.tr { top:16px; right:16px; border-top: 3px solid var(--or); border-right: 3px solid var(--or); border-radius: 0 4px 0 0; }
+    .qr-corner.bl { bottom:16px; left:16px; border-bottom: 3px solid var(--or); border-left: 3px solid var(--or); border-radius: 0 0 0 4px; }
+    .qr-corner.br { bottom:16px; right:16px; border-bottom: 3px solid var(--or); border-right: 3px solid var(--or); border-radius: 0 0 4px 0; }
+
+    /* SEARCH & FILTER */
+    .sw { position: relative; margin-bottom: 10px; }
+    .sw svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--txt3); }
+    .sw input { padding-left: 34px !important; }
+    .fr { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 3px; margin-bottom: 10px; -ms-overflow-style: none; scrollbar-width: none; }
+    .fr::-webkit-scrollbar { display: none; }
+    .fc { padding: 4px 12px; border: 0.5px solid var(--brd); border-radius: 99px; font-size: 12px; color: var(--txt2); cursor: pointer; white-space: nowrap; background: var(--bg); }
+    .fc.active { border-color: var(--or-b); color: var(--or); background: var(--or-l); }
+
+    /* INFO BOXES */
+    .info { border-radius: var(--rad); padding: 10px 12px; font-size: 12px; line-height: 1.65; margin-bottom: 10px; }
+    .info.am { background: var(--am-l); border: 0.5px solid var(--am-b); color: #633806; }
+    .info.gs { background: var(--gs-l); border: 0.5px solid var(--gs-b); color: #085041; }
+    .info.nf { background: var(--nfc-l); border: 0.5px solid var(--nfc-b); color: #0c447c; }
+
+    /* BESTAND TABS */
+    .tab-strip { display: flex; border-bottom: 0.5px solid var(--brd); margin-bottom: 14px; }
+    .tab-s { flex: 1; padding: 8px 4px; font-size: 12px; color: var(--txt2); cursor: pointer; text-align: center; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+    .tab-s.active { color: var(--or); border-bottom-color: var(--or); font-weight: 600; }
+
+    /* PROGRESS */
+    .prog-sec { background: var(--bg2); border-radius: var(--rad); padding: 10px 12px; margin-bottom: 8px; }
+    .prog-lbl { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
+    .pb-thick { background: var(--bg3); border-radius: 99px; height: 8px; }
+    .pb-thick-f { height: 8px; border-radius: 99px; background: var(--or); transition: width .3s; }
+    .pb-thick-f.low { background: #e24b4a; }
+
+    /* UPGRADE STRIP */
+    .upg-strip { background: var(--am-l); border: 0.5px solid var(--am-b); border-radius: var(--rad); padding: 9px 12px; margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: 11px; color: #633806; line-height: 1.5; }
+    .upg-strip svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    /* LABEL */
+    .label-box { border: 1.5px solid #333; border-radius: 4px; padding: 10px 12px; font-family: var(--mono); font-size: 11px; line-height: 1.7; background: white; color: #111; }
+
+    /* SYNC LOG */
+    .log-e { font-size: 11px; padding: 5px 0; border-bottom: 0.5px solid var(--brd); display: flex; align-items: center; gap: 7px; }
+    .log-e:last-child { border: none; }
+    .log-e svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .log-e.ok  { color: var(--gs); }
+    .log-e.err { color: #a32d2d; }
+    .log-e.info{ color: var(--nfc); }
+
+    /* STEP */
+    .step-row { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; }
+    .step-n { width: 24px; height: 24px; border-radius: 50%; background: var(--gs); color: white; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+    .step-c { flex: 1; font-size: 12px; color: var(--txt); line-height: 1.65; }
+    .code-block { background: var(--bg2); border: 0.5px solid var(--brd); border-radius: var(--rad); padding: 8px 10px; font-family: var(--mono); font-size: 11px; color: var(--txt); margin: 5px 0; word-break: break-all; line-height: 1.5; }
+
+    /* TOAST */
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: rgba(30,30,30,0.92); backdrop-filter: blur(8px); color: white; padding: 9px 16px; border-radius: 99px; font-size: 13px; z-index: 200; opacity: 0; transition: opacity .25s; display: flex; align-items: center; gap: 6px; pointer-events: none; white-space: nowrap; max-width: 90vw; }
+    .toast.show { opacity: 1; }
+
+    /* INSTALL BANNER */
+    .install-banner { display: none; background: var(--or-l); border: 0.5px solid var(--or-b); border-radius: var(--rad); padding: 10px 14px; margin: 0 16px 10px; cursor: pointer; }
+    .install-banner.show { display: flex; align-items: center; gap: 10px; }
+    .install-banner svg { width: 20px; height: 20px; color: var(--or); flex-shrink: 0; }
+    .install-banner-text { font-size: 12px; color: var(--or-d); line-height: 1.5; }
+    .install-banner-text strong { font-weight: 600; }
+
+    /* EMPTY STATE */
+    .empty { text-align: center; padding: 32px 16px; color: var(--txt2); font-size: 13px; }
+    .empty svg { width: 32px; height: 32px; display: block; margin: 0 auto 8px; opacity: .35; }
+
+    /* MODE BUTTONS */
+    .mode-btn { border: 0.5px solid var(--brd); background: var(--bg); border-radius: var(--rad-lg); padding: 13px 8px; cursor: pointer; text-align: center; transition: all .15s; }
+    .mode-btn.active-nfc { background: var(--nfc-l); border-color: var(--nfc-b); }
+    .mode-btn.active-qr  { background: var(--or-l);  border-color: var(--or-b); }
+    .mode-btn svg { width: 22px; height: 22px; display: block; margin: 0 auto 5px; }
+    .mode-btn-title { font-size: 12px; font-weight: 600; }
+    .mode-btn-sub   { font-size: 10px; color: var(--txt2); margin-top: 1px; }
+  </style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- INSTALL BANNER -->
+  <div class="install-banner" id="install-banner" onclick="installPWA()">
+    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 16V4m0 12-4-4m4 4 4-4M4 20h16"/></svg>
+    <div class="install-banner-text"><strong>App installieren</strong><br>Zum Homescreen hinzufügen für vollen NFC-Zugriff</div>
+  </div>
+
+  <!-- HEADER -->
+  <div class="hdr">
+    <div class="hdr-top">
+      <div class="logo">
+        <svg fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      </div>
+      <div>
+        <div class="htitle">3D Journey</div>
+        <div class="hsub">Filament Tracker · v4</div>
+      </div>
+      <span class="sync-pill" id="sync-pill" onclick="switchTab('sync')">
+        <span class="sync-dot" id="sync-dot"></span>
+        <span id="sync-pill-txt">Drive</span>
+      </span>
+    </div>
+    <div class="nav" id="nav">
+      <button class="nb active" data-tab="scan"      onclick="switchTab('scan')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 6a5 5 0 0 1 5-5M1 18a5 5 0 0 0 5 5M18 1a5 5 0 0 1 5 5M18 23a5 5 0 0 0 5-5M7 12h10M12 7v10"/></svg>Scan
+      </button>
+      <button class="nb" data-tab="bestand"  onclick="switchTab('bestand')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 5h6"/></svg>Bestand
+      </button>
+      <button class="nb" data-tab="inventory" onclick="switchTab('inventory')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zm-9-4 2 4m2-4-2 4"/></svg>Alle
+      </button>
+      <button class="nb" data-tab="sync"  onclick="switchTab('sync')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>Sync
+      </button>
+      <button class="nb" data-tab="label" onclick="switchTab('label')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9V2h12v7l-6 5-6-5zM6 18l6 5 6-5v-7"/></svg>Label
+      </button>
+    </div>
+  </div>
+
+  <!-- TAB: SCAN -->
+  <div id="tab-scan" class="sec">
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:13px;">
+      <div class="mode-btn active-nfc" id="mode-nfc" onclick="setMode('nfc')">
+        <svg fill="none" stroke="var(--nfc)" stroke-width="2" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 0-8-8M4 12a8 8 0 0 0 8 8M12 8v8M8 12h8"/></svg>
+        <div class="mode-btn-title" style="color:var(--nfc)">NFC lesen</div>
+        <div class="mode-btn-sub">Chip halten</div>
+      </div>
+      <div class="mode-btn" id="mode-qr" onclick="setMode('qr')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h2v2h-2zm2 2h2v2h-2zm2 2h1v1h-1z"/></svg>
+        <div class="mode-btn-title">QR / Barcode</div>
+        <div class="mode-btn-sub">Kamera</div>
+      </div>
+    </div>
+
+    <div id="nfc-panel">
+      <div class="nfc-ring" id="nfc-ring" onclick="triggerNFC()">
+        <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="color:var(--nfc)"><path d="M20 12a8 8 0 0 0-8-8m8 8a8 8 0 0 1-8 8m8-8H4m8-8A8 8 0 0 0 4 12m8 8A8 8 0 0 1 4 12"/></svg>
+      </div>
+      <div style="text-align:center;font-size:12px;color:var(--txt2);margin-bottom:12px;" id="nfc-st">
+        <strong style="display:block;font-size:14px;color:var(--txt);margin-bottom:2px;">NFC bereit</strong>
+        Spule ans Handy halten oder Demo starten
+      </div>
+      <div id="nfc-support" style="font-size:11px;text-align:center;margin-bottom:8px;color:var(--txt3);"></div>
+      <button class="btn-p nfc" id="nfc-btn" onclick="triggerNFC()">
+        <svg fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M4.93 4.93a10 10 0 0 1 14.14 0M7.76 7.76a6 6 0 0 1 8.49 0"/></svg>
+        NFC-Scan starten
+      </button>
+    </div>
+
+    <div id="qr-panel" style="display:none">
+      <div class="qr-vp" id="qr-vp">
+        <div class="qr-off" id="qr-off">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          Kamera starten
+        </div>
+        <video id="qr-vid" autoplay playsinline></video>
+        <div class="qr-corners" id="qr-corners">
+          <div class="qr-corner tl"></div><div class="qr-corner tr"></div>
+          <div class="qr-corner bl"></div><div class="qr-corner br"></div>
+        </div>
+      </div>
+      <button class="btn-p" id="qr-btn" onclick="toggleQR()">
+        <svg fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24" width="18" height="18"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        Kamera starten
+      </button>
+      <div style="display:flex;gap:8px;margin-top:9px;">
+        <input type="text" id="man-in" placeholder="ID manuell eingeben..." style="flex:1;padding:9px 12px;font-size:13px;border:0.5px solid var(--brd);border-radius:var(--rad);background:var(--bg2);color:var(--txt);">
+        <button class="btn-sec" onclick="manLookup()">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" width="16" height="16"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="scan-result" style="display:none;margin-top:14px;"></div>
+    <p class="slbl" style="margin-top:18px;">Zuletzt geöffnet</p>
+    <div id="recent-op"></div>
+  </div>
+
+  <!-- TAB: BESTAND -->
+  <div id="tab-bestand" class="sec" style="display:none">
+    <div class="tab-strip">
+      <div class="tab-s active" id="bst-tab-erfassen" onclick="switchBst('erfassen')">Erfassen</div>
+      <div class="tab-s" id="bst-tab-verbrauch" onclick="switchBst('verbrauch')">Verbrauch</div>
+      <div class="tab-s" id="bst-tab-upgrade"  onclick="switchBst('upgrade')">Aufwerten</div>
+    </div>
+    <div id="bst-erfassen">
+      <div class="info am"><strong>Bestandsfilament ohne Chip</strong><br>Spulen ohne NFC/QR schnell erfassen. Später jederzeit aufwerten.</div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <button class="btn-sec" style="flex:1;justify-content:center;" onclick="autoFillFromDB()">Aus DB auswählen</button>
+        <button class="btn-sec" style="flex:1;justify-content:center;" onclick="showManualForm()">Manuell</button>
+      </div>
+      <div id="bst-db-picker" style="display:none">
+        <div class="sw">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <input type="text" id="db-search" placeholder="Hersteller, Material..." oninput="renderDBPicker()">
+        </div>
+        <div id="db-picker-list"></div>
+      </div>
+      <div id="bst-manual-form" style="display:none">
+        <div class="frow"><label>Hersteller</label><select id="b-her"><option>Geeetech</option><option>Creality</option><option>SUNLU</option><option>Bambu Lab</option><option>Prusament</option><option>eSUN</option><option>Polymaker</option><option>Sonstiges</option></select></div>
+        <div class="fgrid">
+          <div class="frow"><label>Material</label><select id="b-mat"><option>PLA</option><option>TPU</option><option>PETG</option><option>ABS</option><option>ASA</option><option>PA</option><option>PC</option></select></div>
+          <div class="frow"><label>Farbe / Bezeichnung</label><input type="text" id="b-bez" placeholder="z.B. Weiß"></div>
+        </div>
+        <div class="fgrid">
+          <div class="frow"><label>Gewicht (g)</label><input type="number" id="b-gew" value="1000" oninput="updateRestPrev()"></div>
+          <div class="frow"><label>Verbraucht (g)</label><input type="number" id="b-ver" value="0" oninput="updateRestPrev()"></div>
+        </div>
+        <div id="rest-prev"></div>
+        <div class="fgrid">
+          <div class="frow"><label>Preis (€/kg)</label><input type="number" id="b-pr" step="0.01"></div>
+          <div class="frow"><label>Eingangsdatum</label><input type="date" id="b-ein"></div>
+        </div>
+        <div class="frow"><label>Geöffnet am</label><input type="date" id="b-geo"></div>
+        <div class="fgrid">
+          <div class="frow"><label>Düse (°C)</label><input type="number" id="b-tmp" placeholder="220"></div>
+          <div class="frow"><label>Bett (°C)</label><input type="number" id="b-btt" placeholder="60"></div>
+        </div>
+        <div class="frow"><label>Notizen</label><input type="text" id="b-not" placeholder="Optional..."></div>
+        <button class="btn-p am" onclick="saveBestandSpool()">Spule in Bestand aufnehmen</button>
+      </div>
+    </div>
+    <div id="bst-verbrauch" style="display:none">
+      <div class="info gs">Wähle eine Spule und trage den Verbrauch ein. Änderungen werden automatisch zu Drive gesendet.</div>
+      <div class="frow"><label>Spule</label><select id="v-sel" onchange="renderVerbrauchDetail()"></select></div>
+      <div id="v-detail"></div>
+    </div>
+    <div id="bst-upgrade" style="display:none">
+      <div class="info am"><strong>Spule aufwerten</strong><br>NFC-Tag oder QR-Code nachträglich zuweisen.</div>
+      <div class="frow"><label>Spule ohne Chip</label><select id="up-sel" onchange="renderUpgradePreview()"></select></div>
+      <div id="upgrade-preview"></div>
+      <div id="upgrade-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <!-- TAB: ALLE -->
+  <div id="tab-inventory" class="sec" style="display:none">
+    <div class="sw">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="text" id="s-inp" placeholder="Suchen..." oninput="renderInv()">
+    </div>
+    <div class="fr" id="frow"></div>
+    <div id="inv-list"></div>
+  </div>
+
+  <!-- TAB: SYNC -->
+  <div id="tab-sync" class="sec" style="display:none">
+    <p class="slbl">Google Drive Verbindung</p>
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="font-size:13px;font-weight:600;color:var(--txt);">Apps Script Webhook</div>
+        <span class="sync-pill" id="ws-badge"><span class="sync-dot" id="ws-dot"></span><span id="ws-txt">nicht verbunden</span></span>
+      </div>
+      <div class="frow"><label>Webhook-URL</label><input type="url" id="webhook-url" placeholder="https://script.google.com/macros/s/.../exec" oninput="saveWebhook()"></div>
+      <div class="fgrid">
+        <div class="frow"><label>Sheet: Filament DB</label><input type="text" id="sheet-fdb" value="Filament DB" oninput="saveWebhook()"></div>
+        <div class="frow"><label>Sheet: Lagerbestand</label><input type="text" id="sheet-lgr" value="Lagerbestand" oninput="saveWebhook()"></div>
+      </div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;">
+        <button class="btn-sec" onclick="testWebhook()">Verbindung testen</button>
+        <button class="btn-sec" onclick="pullFromDrive()">Von Drive laden</button>
+        <button class="btn-sec" onclick="pushAllToDrive()">Alles senden</button>
+      </div>
+    </div>
+    <div id="sync-result" style="margin-bottom:10px;"></div>
+    <p class="slbl">Sync-Protokoll</p>
+    <div class="card" id="sync-log" style="padding:10px 14px;"></div>
+    <p class="slbl">Einrichtung</p>
+    <div class="step-row"><div class="step-n">1</div><div class="step-c">Tabelle öffnen → <strong>Erweiterungen → Apps Script</strong></div></div>
+    <div class="step-row"><div class="step-n">2</div><div class="step-c">Script einfügen (aus Claude-Chat) → speichern</div></div>
+    <div class="step-row"><div class="step-n">3</div><div class="step-c"><strong>Bereitstellen → Neue Bereitstellung</strong><br>Typ: Web-App · Zugriff: Jeder</div></div>
+    <div class="step-row"><div class="step-n">4</div><div class="step-c">URL oben einfügen → <strong>Verbindung testen</strong></div></div>
+  </div>
+
+  <!-- TAB: LABEL -->
+  <div id="tab-label" class="sec" style="display:none">
+    <p class="slbl">Spule auswählen</p>
+    <div class="frow"><select id="lbl-sel" onchange="renderLabel()"></select></div>
+    <div class="card" style="margin-top:8px;">
+      <div style="font-size:11px;color:var(--txt2);margin-bottom:8px;">Vorschau · 62mm Etikett</div>
+      <div id="lbl-c"></div>
+    </div>
+    <button class="btn-p" onclick="printLabel()">Drucken / PDF</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span id="tmsg"></span></div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────
+const DEF_SPOOLS = [
+  {id:'Creality Hyper weiß',her:'Creality',mat:'PLA',bez:'Hyper-PLA weiß',preis:20,gew:1000,tmp:220,btt:60,ein:'2026-04-15',geo:null,ver:0,not:'',nfc:'no',nfcid:'',source:'manual',synced:false},
+  {id:'PETG 1',her:'Creality',mat:'PETG',bez:'CR-Transparent',preis:20,gew:1000,tmp:240,btt:80,ein:'2026-04-15',geo:'2026-04-20',ver:120,not:'',nfc:'no',nfcid:'',source:'manual',synced:false},
+  {id:'GEE_TPU_01',her:'Geeetech',mat:'TPU',bez:'Grün',preis:10.58,gew:1000,tmp:230,btt:45,ein:'2026-05-14',geo:'2026-05-20',ver:46,not:'14x Charge Mai',nfc:'yes',nfcid:'04:AB:12:3E',source:'nfc',synced:false},
+  {id:'GEE_TPU_02',her:'Geeetech',mat:'TPU',bez:'Gelb',preis:10.58,gew:1000,tmp:230,btt:45,ein:'2026-05-14',geo:'2026-05-20',ver:15,not:'',nfc:'yes',nfcid:'04:AB:12:3F',source:'nfc',synced:false},
+  {id:'ALT_PLA_01',her:'Sonstiges',mat:'PLA',bez:'Restspule grau',preis:0,gew:1000,tmp:210,btt:60,ein:'2025-12-01',geo:'2026-01-10',ver:650,not:'Altbestand',nfc:'no',nfcid:'',source:'manual',synced:false},
+];
+const DB_REFS = [
+  {her:'Creality',mat:'PLA',bez:'Hyper-PLA',preis:20,tmp:220,btt:60},
+  {her:'Creality',mat:'PETG',bez:'CR-PETG',preis:20,tmp:240,btt:80},
+  {her:'SUNLU',mat:'PLA',bez:'Standard',preis:15,tmp:215,btt:55},
+  {her:'Geeetech',mat:'TPU',bez:'TPU 95A',preis:10.58,tmp:230,btt:45},
+  {her:'Bambu Lab',mat:'PLA',bez:'Basic',preis:25,tmp:220,btt:35},
+  {her:'Prusament',mat:'PLA',bez:'Galaxy Black',preis:30,tmp:215,btt:60},
+  {her:'eSUN',mat:'PLA',bez:'ePLA-Matte',preis:18,tmp:210,btt:60},
+];
+
+function ls(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+
+let spools = ls('3dj_spools', DEF_SPOOLS);
+let cfg    = ls('3dj_cfg', {webhookUrl:'', sheetFDB:'Filament DB', sheetLgr:'Lagerbestand'});
+let syncLog= ls('3dj_log', []);
+let scanMode='nfc', qrActive=false, qrStream=null, qrAnim=null, activeFilter='Alle', nfcAbort=null, nfcRunning=false;
+
+function save(){ lsSet('3dj_spools',spools); lsSet('3dj_cfg',cfg); lsSet('3dj_log',syncLog.slice(0,30)); }
+
+// ── UI HELPERS ────────────────────────────────────────────────
+let toastTm;
+function toast(msg){
+  const t=document.getElementById('toast');
+  document.getElementById('tmsg').textContent=msg;
+  t.classList.add('show');
+  clearTimeout(toastTm);
+  toastTm=setTimeout(()=>t.classList.remove('show'),2600);
+}
+
+function bc(m){return m==='PLA'?'b-pla':m==='TPU'?'b-tpu':m==='PETG'?'b-petg':'b-abs';}
+function pct(s){return Math.max(0,Math.round((1-s.ver/s.gew)*100));}
+function sourceTag(s){
+  if(s.nfc==='yes') return'<span class="tag-nfc">NFC</span>';
+  if(s.nfc==='qr')  return'<span class="tag-qr">QR</span>';
+  return'<span class="tag-manu">Manuell</span>';
+}
+function syncIcon(s){return s.synced?'☁✓':'☁';}
+
+function updateSyncPill(state){
+  const pill=document.getElementById('sync-pill');
+  const dot=document.getElementById('sync-dot');
+  const txt=document.getElementById('sync-pill-txt');
+  const map={ok:['ok','ok','Drive ✓'],err:['err','err','Fehler'],syncing:['syncing','pending','Sync...'],none:['','','Drive']};
+  const v=map[state]||map.none;
+  pill.className='sync-pill '+v[0]; dot.className='sync-dot '+v[1]; txt.textContent=v[2];
+  const wb=document.getElementById('ws-badge');
+  const wd=document.getElementById('ws-dot');
+  const wt=document.getElementById('ws-txt');
+  if(wb){ wb.className='sync-pill '+v[0]; wd.className='sync-dot '+v[1]; wt.textContent=state==='ok'?'verbunden':state==='err'?'Fehler':'nicht verbunden'; }
+}
+
+function setSyncResult(type,msg){
+  const c={ok:'background:var(--gs-l);border-color:var(--gs-b);color:#085041',err:'background:#fcebeb;border-color:#f09595;color:#a32d2d',info:'background:var(--nfc-l);border-color:var(--nfc-b);color:#0c447c'}[type]||'';
+  document.getElementById('sync-result').innerHTML=`<div style="border:0.5px solid;border-radius:var(--rad);padding:9px 12px;font-size:12px;${c}">${msg}</div>`;
+}
+
+function addLog(msg,type='info'){
+  syncLog.unshift({msg,type,ts:new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})});
+  save(); renderLog();
+}
+
+function renderLog(){
+  const el=document.getElementById('sync-log'); if(!el) return;
+  const entries=syncLog.slice(0,10);
+  el.innerHTML=entries.length?entries.map(e=>`<div class="log-e ${e.type}"><span style="flex:1">${e.msg}</span><span style="font-size:10px;opacity:.6">${e.ts}</span></div>`).join(''):'<div style="font-size:12px;color:var(--txt2);">Noch keine Einträge</div>';
+}
+
+// ── TABS ─────────────────────────────────────────────────────
+function switchTab(tab){
+  ['scan','bestand','inventory','sync','label'].forEach(t=>{
+    document.getElementById('tab-'+t).style.display=t===tab?'':'none';
+    const nb=document.querySelector('[data-tab='+t+']');
+    if(nb)nb.classList.toggle('active',t===tab);
+  });
+  if(qrActive&&tab!=='scan') stopQR();
+  if(tab==='inventory') renderInv();
+  if(tab==='label') renderLabelSelect();
+  if(tab==='scan') renderRecentOp();
+  if(tab==='bestand'){ renderVerbrauchSel(); renderUpgradeSel(); }
+  if(tab==='sync'){
+    const wu=document.getElementById('webhook-url');
+    if(wu&&cfg.webhookUrl) wu.value=cfg.webhookUrl;
+    document.getElementById('sheet-fdb').value=cfg.sheetFDB||'Filament DB';
+    document.getElementById('sheet-lgr').value=cfg.sheetLgr||'Lagerbestand';
+    renderLog();
+    updateSyncPill(cfg.webhookUrl?'ok':'none');
+  }
+}
+
+function switchBst(sub){
+  ['erfassen','verbrauch','upgrade'].forEach(s=>{
+    const el=document.getElementById('bst-'+s); if(el) el.style.display=s===sub?'':'none';
+    const t=document.getElementById('bst-tab-'+s); if(t) t.classList.toggle('active',s===sub);
+  });
+  if(sub==='erfassen'){document.getElementById('bst-db-picker').style.display='none';document.getElementById('bst-manual-form').style.display='none';}
+  if(sub==='verbrauch') renderVerbrauchDetail();
+  if(sub==='upgrade') renderUpgradePreview();
+}
+
+// ── SCAN MODE ────────────────────────────────────────────────
+function setMode(m){
+  scanMode=m;
+  document.getElementById('nfc-panel').style.display=m==='nfc'?'':'none';
+  document.getElementById('qr-panel').style.display=m==='qr'?'':'none';
+  const mn=document.getElementById('mode-nfc'), mq=document.getElementById('mode-qr');
+  mn.className='mode-btn'+(m==='nfc'?' active-nfc':'');
+  mq.className='mode-btn'+(m==='qr'?' active-qr':'');
+  if(m==='nfc'&&qrActive) stopQR();
+}
+
+// ── NFC ──────────────────────────────────────────────────────
+async function triggerNFC(){
+  if(nfcRunning){ stopNFC(); return; }
+  if(!('NDEFReader' in window)){
+    const info=document.getElementById('nfc-support');
+    info.textContent='Web NFC nur in Android Chrome + HTTPS verfügbar. Demo-Modus aktiv.';
+    simulateNFC(); return;
+  }
+  nfcRunning=true;
+  const ring=document.getElementById('nfc-ring');
+  const btn=document.getElementById('nfc-btn');
+  const st=document.getElementById('nfc-st');
+  ring.classList.add('scanning');
+  btn.textContent='Scan stoppen';
+  st.innerHTML='<strong style="display:block;font-size:14px;color:var(--txt);margin-bottom:2px;">Warte auf NFC-Tag...</strong>Spule ans Handy halten';
+  try {
+    nfcAbort=new AbortController();
+    const ndef=new NDEFReader();
+    await ndef.scan({signal:nfcAbort.signal});
+    ndef.addEventListener('reading',({message,serialNumber})=>{
+      let payload={};
+      for(const rec of message.records){
+        if(rec.recordType==='text'){
+          const txt=new TextDecoder().decode(rec.data);
+          txt.split('\n').forEach(line=>{const [k,...v]=line.split(':');if(k)payload[k]=v.join(':').trim();});
+        }
+      }
+      payload._serial=serialNumber||'';
+      handleNFCData(payload);
+      stopNFC();
+    });
+  } catch(e){ stopNFC(); if(e.name!=='AbortError') toast('NFC-Fehler: '+e.message); }
+}
+
+function stopNFC(){
+  nfcRunning=false;
+  if(nfcAbort){nfcAbort.abort();nfcAbort=null;}
+  const ring=document.getElementById('nfc-ring'); if(ring) ring.classList.remove('scanning');
+  const btn=document.getElementById('nfc-btn'); if(btn) btn.textContent='NFC-Scan starten';
+  const st=document.getElementById('nfc-st');
+  if(st) st.innerHTML='<strong style="display:block;font-size:14px;color:var(--txt);margin-bottom:2px;">NFC bereit</strong>Spule ans Handy halten oder Demo starten';
+}
+
+function handleNFCData(payload){
+  const id=payload['3DJ']||payload['id']||payload['ID'];
+  if(id){
+    const s=spools.find(x=>x.id===id);
+    if(s){if(payload._serial&&!s.nfcid)s.nfcid=payload._serial;save();showDetail(id,'nfc');toast('NFC: '+id);return;}
+  }
+  const mat=payload['MAT']||payload['material'];
+  if(mat){
+    const newId='NFC_'+Date.now().toString().slice(-6);
+    spools.push({id:newId,her:payload['HER']||'Unbekannt',mat,bez:payload['BEZ']||mat,
+      preis:parseFloat(payload['PREIS'])||0,gew:parseInt(payload['GEW'])||1000,
+      tmp:parseInt(payload['TMP'])||0,btt:parseInt(payload['BTT'])||0,
+      ein:new Date().toISOString().slice(0,10),geo:null,ver:0,not:'Via NFC',
+      nfc:'yes',nfcid:payload._serial||'',source:'nfc',synced:false});
+    save();showDetail(newId,'nfc');toast('Neue Spule per NFC angelegt');
+  } else { toast('NFC gelesen – kein 3DJ Format'); }
+}
+
+function simulateNFC(){
+  const nfcS=spools.filter(s=>s.nfc==='yes');
+  if(!nfcS.length){toast('Keine NFC-Spulen im Bestand');return;}
+  const ring=document.getElementById('nfc-ring');
+  ring.classList.add('scanning');
+  setTimeout(()=>{
+    ring.classList.remove('scanning');
+    const s=nfcS[Math.floor(Math.random()*nfcS.length)];
+    toast('Demo NFC: '+s.id); showDetail(s.id,'nfc');
+  },1400);
+}
+
+// ── QR ───────────────────────────────────────────────────────
+async function toggleQR(){
+  if(qrActive){stopQR();return;}
+  try{
+    qrStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});
+    const vid=document.getElementById('qr-vid');
+    vid.srcObject=qrStream; vid.style.display='block';
+    document.getElementById('qr-off').style.display='none';
+    document.getElementById('qr-corners').style.display='block';
+    document.getElementById('qr-btn').textContent='Kamera stoppen';
+    qrActive=true; scanFrame();
+  }catch(e){toast('Kamerazugriff verweigert');}
+}
+
+function scanFrame(){
+  if(!qrActive)return;
+  const vid=document.getElementById('qr-vid');
+  if(vid.readyState===vid.HAVE_ENOUGH_DATA){
+    const c=document.createElement('canvas');
+    c.width=vid.videoWidth; c.height=vid.videoHeight;
+    const ctx=c.getContext('2d'); ctx.drawImage(vid,0,0);
+    if(typeof jsQR!=='undefined'){
+      const code=jsQR(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'dontInvert'});
+      if(code&&code.data){
+        const s=spools.find(x=>x.id===code.data||code.data.includes(x.id));
+        if(s){toast('QR: '+s.id);showDetail(s.id,'qr');stopQR();return;}
+        else{toast('Unbekannter Code: '+code.data.slice(0,20));stopQR();return;}
+      }
+    }
+  }
+  qrAnim=requestAnimationFrame(scanFrame);
+}
+
+function stopQR(){
+  qrActive=false;
+  if(qrAnim){cancelAnimationFrame(qrAnim);qrAnim=null;}
+  if(qrStream){qrStream.getTracks().forEach(t=>t.stop());qrStream=null;}
+  const vid=document.getElementById('qr-vid');
+  if(vid){vid.srcObject=null;vid.style.display='none';}
+  const off=document.getElementById('qr-off'); if(off)off.style.display='flex';
+  const corners=document.getElementById('qr-corners'); if(corners)corners.style.display='none';
+  const btn=document.getElementById('qr-btn'); if(btn)btn.textContent='Kamera starten';
+}
+
+function manLookup(){
+  const v=(document.getElementById('man-in').value||'').trim(); if(!v)return;
+  const s=spools.find(x=>x.id===v||x.bez.toLowerCase()===v.toLowerCase());
+  if(s)showDetail(s.id,'qr'); else toast('Nicht gefunden: '+v);
+}
+
+// ── DETAIL ───────────────────────────────────────────────────
+function showDetail(id,src){
+  const s=spools.find(x=>x.id===id); if(!s)return;
+  const p=pct(s); const low=p<20;
+  const isManual=s.nfc==='no';
+  const opened=s.geo?`<span style="color:var(--or)">${s.geo}</span>`
+    :`<button class="btn-sm" onclick="markOpened('${id}')">Jetzt öffnen</button>`;
+  const hdrClass=src==='nfc'?'nf':isManual?'am':'or';
+  document.getElementById('scan-result').style.display='';
+  document.getElementById('scan-result').innerHTML=`
+  <div style="font-size:11px;color:var(--txt2);margin-bottom:8px;">Erkannt via ${src==='nfc'?'NFC':src==='qr'?'QR':'–'} · ${sourceTag(s)} · ${s.synced?'☁ synced':'☁ lokal'}</div>
+  <div class="dp"><div class="dp-h ${hdrClass}">
+    <span class="badge ${bc(s.mat)}">${s.mat}</span>
+    <div><div style="font-size:14px;font-weight:600;color:var(--txt);">${s.bez||s.id}</div>
+    <div style="font-size:11px;color:var(--txt2);">${s.id} · ${s.her}</div></div>
+  </div><div class="dp-b">
+    <div class="dp-r"><span class="dp-k">Rest</span><span class="dp-v" style="color:${low?'#e24b4a':'inherit'}">${s.gew-s.ver}g (${p}%)</span></div>
+    <div class="dp-r"><span class="dp-k">Preis</span><span class="dp-v">${s.preis.toFixed(2)} €/kg</span></div>
+    <div class="dp-r"><span class="dp-k">Düse / Bett</span><span class="dp-v">${s.tmp}°C / ${s.btt}°C</span></div>
+    <div class="dp-r"><span class="dp-k">Eingang</span><span class="dp-v">${s.ein||'–'}</span></div>
+    <div class="dp-r"><span class="dp-k">Geöffnet</span><span class="dp-v">${opened}</span></div>
+    ${s.nfcid?`<div class="dp-r"><span class="dp-k">NFC-ID</span><span class="dp-v" style="font-family:var(--mono);font-size:11px;">${s.nfcid}</span></div>`:''}
+    ${s.not?`<div class="dp-r"><span class="dp-k">Notiz</span><span class="dp-v">${s.not}</span></div>`:''}
+    <div class="btn-row">
+      <button class="btn-sm" onclick="quickUse('${id}')">Verbrauch</button>
+      <button class="btn-sm" onclick="syncSingle('${id}')">☁ Sync</button>
+      <button class="btn-sm" onclick="printDirect('${id}')">Label</button>
+      ${isManual?`<button class="btn-sm" style="color:var(--am);border-color:var(--am-b);" onclick="goUpgrade('${id}')">Aufwerten</button>`:''}
+    </div>
+    ${isManual?`<div class="upg-strip"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>Kein NFC/QR – über "Aufwerten" einen Tag zuweisen</div>`:''}
+  </div></div>`;
+}
+
+function markOpened(id){
+  const s=spools.find(x=>x.id===id);if(!s)return;
+  s.geo=new Date().toISOString().slice(0,10);s.synced=false;save();
+  toast('Geöffnet: '+s.geo);
+  if(cfg.webhookUrl) pushSpool(s);
+  showDetail(id,scanMode);
+}
+
+function quickUse(id){
+  const g=prompt('Verbrauchte Menge in Gramm:'); if(!g||isNaN(g))return;
+  const s=spools.find(x=>x.id===id);
+  s.ver=Math.min(s.gew,(s.ver||0)+parseFloat(g));s.synced=false;save();
+  toast(g+'g eingetragen');
+  if(cfg.webhookUrl) pushSpool(s);
+  showDetail(id,scanMode);
+}
+
+function goUpgrade(id){switchTab('bestand');setTimeout(()=>{switchBst('upgrade');document.getElementById('up-sel').value=id;renderUpgradePreview();},80);}
+
+function renderRecentOp(){
+  const op=spools.filter(s=>s.geo).sort((a,b)=>b.geo.localeCompare(a.geo)).slice(0,3);
+  const el=document.getElementById('recent-op'); if(!el)return;
+  el.innerHTML=op.length?op.map(s=>spoolCard(s,`showDetail('${s.id}','recent')`)).join(''):`<div class="empty"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zm-9-4 2 4m2-4-2 4"/></svg>Noch keine Spule geöffnet</div>`;
+}
+
+// ── SPOOL CARD ────────────────────────────────────────────────
+function spoolCard(s,onclick){
+  const p=pct(s);const low=p<20;
+  return`<div class="sc" onclick="${onclick}"><div class="sc-top"><div><div class="sc-name">${s.bez||s.id}</div><div class="sc-id">${s.id} · ${s.her}</div></div><div class="sc-tags"><span class="badge ${bc(s.mat)}">${s.mat}</span>${sourceTag(s)}</div></div><div class="sc-stats"><div class="sm"><div class="sm-l">Rest</div><div class="sm-v">${s.gew-s.ver}g</div></div><div class="sm"><div class="sm-l">Eingang</div><div class="sm-v">${s.ein?s.ein.slice(5):'–'}</div></div><div class="sm"><div class="sm-l">Geöffnet</div><div class="sm-v">${s.geo?s.geo.slice(5):'–'}</div></div></div><div class="pb-w"><div class="pb-f${low?' low':''}" style="width:${p}%"></div></div></div>`;
+}
+
+// ── INVENTORY ────────────────────────────────────────────────
+function renderInv(){
+  const q=(document.getElementById('s-inp')||{}).value||'';
+  const filters=['Alle','PLA','TPU','PETG','ABS','NFC','Manuell'];
+  document.getElementById('frow').innerHTML=filters.map(f=>`<span class="fc ${activeFilter===f?'active':''}" onclick="setF('${f}')">${f}</span>`).join('');
+  let fl=spools.filter(s=>{
+    if(activeFilter==='NFC')return s.nfc==='yes';
+    if(activeFilter==='Manuell')return s.source==='manual'||s.nfc==='no';
+    if(activeFilter!=='Alle'&&s.mat!==activeFilter)return false;
+    return s.id.toLowerCase().includes(q.toLowerCase())||s.bez.toLowerCase().includes(q.toLowerCase())||s.her.toLowerCase().includes(q.toLowerCase());
+  });
+  const el=document.getElementById('inv-list');
+  el.innerHTML=fl.length?fl.map(s=>spoolCard(s,`showDetail('${s.id}','manual');switchTab('scan')`)).join(''):`<div class="empty"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/></svg>Keine Ergebnisse</div>`;
+}
+function setF(f){activeFilter=f;renderInv();}
+
+// ── BESTAND ───────────────────────────────────────────────────
+function autoFillFromDB(){document.getElementById('bst-db-picker').style.display='';document.getElementById('bst-manual-form').style.display='none';renderDBPicker();}
+function showManualForm(){document.getElementById('bst-db-picker').style.display='none';document.getElementById('bst-manual-form').style.display='';document.getElementById('b-ein').value=new Date().toISOString().slice(0,10);updateRestPrev();}
+
+function renderDBPicker(){
+  const q=(document.getElementById('db-search')||{}).value||'';
+  const fl=DB_REFS.filter(r=>r.her.toLowerCase().includes(q.toLowerCase())||r.mat.toLowerCase().includes(q.toLowerCase())||r.bez.toLowerCase().includes(q.toLowerCase()));
+  document.getElementById('db-picker-list').innerHTML=fl.map(r=>`<div class="sc" onclick='prefillManual(${JSON.stringify(r)})'><div class="sc-top"><div><div class="sc-name">${r.her} – ${r.bez}</div><div class="sc-id">${r.mat} · ${r.tmp}°C · ${r.preis.toFixed(2)}€/kg</div></div><span class="badge ${bc(r.mat)}">${r.mat}</span></div></div>`).join('');
+}
+
+function prefillManual(r){
+  document.getElementById('bst-db-picker').style.display='none';
+  document.getElementById('bst-manual-form').style.display='';
+  document.getElementById('b-her').value=r.her;
+  document.getElementById('b-mat').value=r.mat;
+  document.getElementById('b-bez').value=r.bez;
+  document.getElementById('b-pr').value=r.preis;
+  document.getElementById('b-tmp').value=r.tmp;
+  document.getElementById('b-btt').value=r.btt;
+  document.getElementById('b-ein').value=new Date().toISOString().slice(0,10);
+  document.getElementById('b-ver').value=0;
+  updateRestPrev();
+}
+
+function updateRestPrev(){
+  const gew=parseInt(document.getElementById('b-gew').value)||1000;
+  const ver=parseInt(document.getElementById('b-ver').value)||0;
+  const rest=Math.max(0,gew-ver); const p=Math.round(rest/gew*100); const low=p<20;
+  document.getElementById('rest-prev').innerHTML=`<div class="prog-sec"><div class="prog-lbl"><span style="color:var(--txt2)">Restbestand</span><span style="color:${low?'#e24b4a':'var(--txt)'};">${rest}g (${p}%)</span></div><div class="pb-thick"><div class="pb-thick-f${low?' low':''}" style="width:${p}%"></div></div></div>`;
+}
+
+function saveBestandSpool(){
+  const id='MAN_'+document.getElementById('b-her').value.slice(0,3).toUpperCase()+'_'+document.getElementById('b-mat').value+'_'+Date.now().toString().slice(-5);
+  const today=new Date().toISOString().slice(0,10);
+  const ns={id,her:document.getElementById('b-her').value,mat:document.getElementById('b-mat').value,
+    bez:document.getElementById('b-bez').value||document.getElementById('b-mat').value,
+    preis:parseFloat(document.getElementById('b-pr').value)||0,
+    gew:parseInt(document.getElementById('b-gew').value)||1000,
+    ver:parseInt(document.getElementById('b-ver').value)||0,
+    tmp:parseInt(document.getElementById('b-tmp').value)||0,btt:parseInt(document.getElementById('b-btt').value)||0,
+    ein:document.getElementById('b-ein').value||today,geo:document.getElementById('b-geo').value||null,
+    not:document.getElementById('b-not').value,nfc:'no',nfcid:'',source:'manual',synced:false};
+  spools.push(ns); save(); toast('Spule erfasst: '+id);
+  document.getElementById('bst-manual-form').style.display='none';
+  if(cfg.webhookUrl) pushSpool(ns);
+  switchTab('inventory');
+}
+
+function renderVerbrauchSel(){
+  const sel=document.getElementById('v-sel');if(!sel)return;
+  sel.innerHTML=spools.map(s=>`<option value="${s.id}">${s.id} – ${s.bez} (${s.gew-s.ver}g)</option>`).join('');
+  renderVerbrauchDetail();
+}
+function renderVerbrauchDetail(){
+  const id=document.getElementById('v-sel').value;
+  const s=spools.find(x=>x.id===id); const el=document.getElementById('v-detail');
+  if(!s||!el)return;
+  const p=pct(s);const low=p<20;
+  el.innerHTML=`<div class="prog-sec" style="margin-top:10px;"><div class="prog-lbl"><span style="color:var(--txt2)">Restbestand</span><span style="color:${low?'#e24b4a':'var(--txt)'};">${s.gew-s.ver}g (${p}%)</span></div><div class="pb-thick"><div class="pb-thick-f${low?' low':''}" style="width:${p}%"></div></div></div>
+  <div style="display:flex;gap:8px;margin-top:10px;align-items:center;"><input type="number" id="v-menge" placeholder="Gramm..." style="flex:1;padding:9px 12px;font-size:14px;border:0.5px solid var(--brd);border-radius:var(--rad);background:var(--bg2);color:var(--txt);"><button class="btn-sec" onclick="applyVerbrauch('${id}')">Eintragen</button></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"><button class="btn-sm" onclick="setVPreset('${id}',50)">+50g</button><button class="btn-sm" onclick="setVPreset('${id}',100)">+100g</button><button class="btn-sm" onclick="setVPreset('${id}',200)">+200g</button><button class="btn-sm" onclick="setVAbs('${id}')">Absolut setzen</button></div>`;
+}
+function setVPreset(id,g){const s=spools.find(x=>x.id===id);if(!s)return;s.ver=Math.min(s.gew,(s.ver||0)+g);s.synced=false;save();toast('+'+g+'g');if(cfg.webhookUrl)pushSpool(s);renderVerbrauchDetail();}
+function applyVerbrauch(id){const g=parseFloat((document.getElementById('v-menge')||{}).value);if(isNaN(g))return;const s=spools.find(x=>x.id===id);s.ver=Math.min(s.gew,(s.ver||0)+g);s.synced=false;save();toast(g+'g eingetragen');if(cfg.webhookUrl)pushSpool(s);renderVerbrauchDetail();}
+function setVAbs(id){const g=prompt('Absoluter Verbrauch in Gramm:');if(!g||isNaN(g))return;const s=spools.find(x=>x.id===id);s.ver=Math.min(s.gew,Math.max(0,parseFloat(g)));s.synced=false;save();toast('Verbrauch: '+s.ver+'g');if(cfg.webhookUrl)pushSpool(s);renderVerbrauchDetail();}
+
+function renderUpgradeSel(){
+  const sel=document.getElementById('up-sel');if(!sel)return;
+  const manual=spools.filter(s=>s.nfc==='no');
+  sel.innerHTML=manual.length?manual.map(s=>`<option value="${s.id}">${s.id} – ${s.bez}</option>`):'<option value="">Keine manuellen Spulen</option>';
+  renderUpgradePreview();
+}
+function renderUpgradePreview(){
+  const id=(document.getElementById('up-sel')||{}).value;
+  const s=spools.find(x=>x.id===id);
+  const ep=document.getElementById('upgrade-preview');
+  const ea=document.getElementById('upgrade-actions');
+  if(!s||!ep){if(ep)ep.innerHTML='';if(ea)ea.innerHTML='';return;}
+  const p=pct(s);
+  ep.innerHTML=`<div class="card" style="margin-top:10px;"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><span class="badge ${bc(s.mat)}">${s.mat}</span><div><div style="font-size:13px;font-weight:600;color:var(--txt);">${s.bez}</div><div style="font-size:11px;color:var(--txt2);">${s.her} · ${s.gew-s.ver}g Rest (${p}%)</div></div></div><div style="font-size:11px;color:var(--txt2);font-family:var(--mono);">ID: ${s.id}</div></div>`;
+  ea.innerHTML=`<button class="btn-p nfc" style="flex:1;margin-top:0;" onclick="upgradeToNFC('${id}')">NFC zuweisen</button><button class="btn-p gs" style="flex:1;margin-top:0;" onclick="upgradeToQR('${id}')">QR drucken</button>`;
+}
+function upgradeToNFC(id){const s=spools.find(x=>x.id===id);if(!s)return;const t=prompt('NFC-Tag-ID (leer = auto):');s.nfc='yes';s.nfcid=t||('NFC_'+Date.now().toString().slice(-6));s.source='nfc';s.synced=false;save();toast('NFC zugewiesen: '+s.nfcid);renderUpgradeSel();renderUpgradePreview();}
+function upgradeToQR(id){const s=spools.find(x=>x.id===id);if(!s)return;s.nfc='qr';s.source='qr';s.synced=false;save();toast('Als QR markiert – Label drucken');switchTab('label');setTimeout(()=>{document.getElementById('lbl-sel').value=id;renderLabel();},80);}
+
+// ── LABEL ────────────────────────────────────────────────────
+function renderLabelSelect(){
+  const sel=document.getElementById('lbl-sel');
+  sel.innerHTML=spools.map(s=>`<option value="${s.id}">${s.id} – ${s.bez}</option>`).join('');
+  renderLabel();
+}
+function renderLabel(){
+  const id=document.getElementById('lbl-sel').value;
+  const s=spools.find(x=>x.id===id);if(!s)return;
+  document.getElementById('lbl-c').innerHTML=`<div class="label-box"><div style="display:flex;align-items:flex-start;"><div style="flex:1;"><div style="font-size:13px;font-weight:bold;margin-bottom:1px;">${s.her} – ${s.mat}</div><div style="font-size:11px;margin-bottom:3px;">${s.bez}</div></div><div style="width:44px;height:44px;border:1px solid #999;display:flex;align-items:center;justify-content:center;font-size:8px;color:#999;text-align:center;margin-left:7px;flex-shrink:0;">QR<br>${s.id.slice(0,6)}</div></div><div style="border-top:1px solid #ccc;margin:4px 0;"></div><div style="display:grid;grid-template-columns:1fr 1fr;"><div>ID: ${s.id.slice(0,12)}</div><div>€: ${s.preis.toFixed(2)}/kg</div><div>Gew: ${s.gew}g</div><div>Düse: ${s.tmp}°C</div><div>Bett: ${s.btt}°C</div><div>NFC: ${s.nfc==='yes'?s.nfcid||'✓':'–'}</div></div><div style="border-top:1px solid #ccc;margin:4px 0;"></div><div>Ein: ${s.ein||'–'} | Geo: ${s.geo||'–'}</div><div style="font-size:9px;color:#666;margin-top:1px;">3D Journey – by Bastian Hoppe</div></div>`;
+}
+function printDirect(id){switchTab('label');setTimeout(()=>{document.getElementById('lbl-sel').value=id;renderLabel();},60);}
+function printLabel(){toast('Druckdialog...');setTimeout(()=>window.print&&window.print(),400);}
+
+// ── DRIVE SYNC ────────────────────────────────────────────────
+function saveWebhook(){
+  cfg.webhookUrl=(document.getElementById('webhook-url')||{}).value||'';
+  cfg.sheetFDB=(document.getElementById('sheet-fdb')||{}).value||'Filament DB';
+  cfg.sheetLgr=(document.getElementById('sheet-lgr')||{}).value||'Lagerbestand';
+  save();
+}
+
+async function testWebhook(){
+  if(!cfg.webhookUrl){toast('Keine URL eingetragen');return;}
+  updateSyncPill('syncing');
+  try{
+    const r=await fetch(cfg.webhookUrl+'?action=ping');
+    const j=await r.json();
+    if(j.status==='ok'){
+      updateSyncPill('ok');
+      setSyncResult('ok','Verbunden · Datei: '+(j.fileName||'–'));
+      addLog('Verbindung OK · '+(j.fileName||''),'ok');
+      const fi=document.getElementById('file-info');
+      if(fi) fi.innerHTML=`<div style="font-size:13px;font-weight:600;color:var(--txt);margin-bottom:3px;">${j.fileName||'–'}</div><div style="font-size:11px;color:var(--txt2);">Sheets: ${(j.sheets||[]).join(', ')}</div>`;
+    } else throw new Error(j.message||'Fehler');
+  }catch(e){
+    updateSyncPill('err');
+    setSyncResult('err','Verbindungsfehler: '+e.message);
+    addLog('Fehler: '+e.message,'err');
+  }
+}
+
+async function callWebhook(action,payload){
+  const r=await fetch(cfg.webhookUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...payload})});
+  return r.json();
+}
+
+async function pushAllToDrive(){
+  if(!cfg.webhookUrl){toast('Webhook-URL fehlt');switchTab('sync');return;}
+  updateSyncPill('syncing'); addLog('Push gestartet: '+spools.length+' Spulen','info');
+  try{
+    const j=await callWebhook('syncAll',{filamentDB:spools.map(spoolToFDBRow),lagerbestand:spools.map(spoolToLgrRow),sheetFilamentDB:cfg.sheetFDB,sheetLager:cfg.sheetLgr});
+    if(j.status==='ok'){spools.forEach(s=>s.synced=true);save();updateSyncPill('ok');addLog('Push OK · '+j.updated+' Zeilen','ok');setSyncResult('ok',j.updated+' Zeilen geschrieben');toast('Drive sync OK');}
+    else throw new Error(j.message);
+  }catch(e){updateSyncPill('err');addLog('Push fehlgeschlagen: '+e.message,'err');setSyncResult('err','Fehler: '+e.message);}
+}
+
+async function pullFromDrive(){
+  if(!cfg.webhookUrl){toast('Webhook-URL fehlt');switchTab('sync');return;}
+  updateSyncPill('syncing'); addLog('Pull gestartet','info');
+  try{
+    const j=await callWebhook('getAll',{sheetFilamentDB:cfg.sheetFDB,sheetLager:cfg.sheetLgr});
+    if(j.status==='ok'&&j.filamentDB){
+      let updated=0;
+      j.filamentDB.filter(r=>r[0]).forEach(r=>{
+        const lr=(j.lagerbestand||[]).find(l=>l[0]===r[0])||[];
+        const imp={id:r[0],her:r[1]||'',mat:r[2]||'PLA',bez:r[3]||'',preis:parseFloat(r[4])||0,
+          nfc:(r[5]==='Ja')?'yes':'no',nfcid:r[6]||'',tmp:parseInt(r[7])||0,btt:parseInt(r[8])||0,not:r[9]||'',
+          gew:parseInt(lr[1])||1000,ver:parseInt(lr[3])||0,ein:lr[5]||'',geo:lr[6]||null,source:'drive',synced:true};
+        const ex=spools.find(s=>s.id===imp.id);
+        if(ex){Object.assign(ex,imp);updated++;}else spools.push(imp);
+      });
+      save();updateSyncPill('ok');addLog('Pull OK · '+j.filamentDB.length+' Datensätze','ok');setSyncResult('ok',j.filamentDB.length+' Einträge geladen ('+updated+' aktualisiert)');toast('Daten geladen');renderInv();
+    } else throw new Error(j.message||'Keine Daten');
+  }catch(e){updateSyncPill('err');addLog('Pull fehlgeschlagen: '+e.message,'err');setSyncResult('err','Fehler: '+e.message);}
+}
+
+async function pushSpool(s){
+  if(!cfg.webhookUrl)return;
+  try{
+    const j=await callWebhook('upsertRow',{sheet:cfg.sheetFDB,row:spoolToFDBRow(s),keyCol:0,sheetLager:cfg.sheetLgr,lagerRow:spoolToLgrRow(s)});
+    if(j.status==='ok'){s.synced=true;save();addLog('Sync OK: '+s.id,'ok');}
+    else throw new Error(j.message);
+  }catch(e){addLog('Sync fehlgeschlagen '+s.id+': '+e.message,'err');}
+}
+
+async function syncSingle(id){
+  if(!cfg.webhookUrl){toast('Webhook-URL fehlt');switchTab('sync');return;}
+  const s=spools.find(x=>x.id===id);if(!s)return;
+  toast('Sende...');await pushSpool(s);showDetail(id,scanMode);toast('Sync OK');
+}
+
+function spoolToFDBRow(s){return[s.id,s.her,s.mat,s.bez,s.preis,s.nfc==='yes'?'Ja':'Nein',s.nfcid||'',s.tmp,s.btt,s.not||''];}
+function spoolToLgrRow(s){return[s.id,s.gew,s.gew,s.ver,s.gew-s.ver,s.ein||'',s.geo||'',parseFloat(((s.preis*(s.gew/1000))).toFixed(2))];}
+
+// ── PWA INSTALL ───────────────────────────────────────────────
+let deferredInstall=null;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault(); deferredInstall=e;
+  document.getElementById('install-banner').classList.add('show');
+});
+function installPWA(){
+  if(!deferredInstall)return;
+  deferredInstall.prompt();
+  deferredInstall.userChoice.then(()=>{
+    deferredInstall=null;
+    document.getElementById('install-banner').classList.remove('show');
+  });
+}
+window.addEventListener('appinstalled',()=>{
+  document.getElementById('install-banner').classList.remove('show');
+  toast('App erfolgreich installiert!');
+});
+
+// ── SERVICE WORKER ────────────────────────────────────────────
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(()=>{
+    console.log('[3DJ] Service Worker registriert');
+  }).catch(e=>console.warn('[3DJ] SW Fehler:',e));
+}
+
+// ── NFC SUPPORT CHECK ─────────────────────────────────────────
+const nfcInfo=document.getElementById('nfc-support');
+if('NDEFReader' in window){ nfcInfo.textContent='✓ Web NFC aktiv'; nfcInfo.style.color='var(--gs)'; }
+else { nfcInfo.textContent='ⓘ Web NFC nicht verfügbar (Demo-Modus)'; }
+
+// ── INIT ──────────────────────────────────────────────────────
+updateSyncPill(cfg.webhookUrl?'ok':'none');
+renderRecentOp();
+switchBst('erfassen');
+</script>
+</body>
+</html>
