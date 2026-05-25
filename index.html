@@ -879,8 +879,24 @@ async function testWebhook(){
   }
 }
 
-async function callWebhook(action,payload){
-  const r=await fetch(cfg.webhookUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...payload})});
+// Alle Requests als GET – kein CORS-Problem mit Google Apps Script
+function encodePayload(obj) {
+  try {
+    const json = JSON.stringify(obj);
+    return btoa(unescape(encodeURIComponent(json)))
+      .replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+  } catch(e) { return ''; }
+}
+
+async function callWebhook(action, payload) {
+  const url = cfg.webhookUrl;
+  if (!url) throw new Error('Keine Webhook-URL konfiguriert');
+  // Payload als base64 in URL kodieren → kein CORS-Preflight
+  const params = new URLSearchParams({
+    action,
+    data: encodePayload(payload)
+  });
+  const r = await fetch(url + '?' + params.toString());
   return r.json();
 }
 
